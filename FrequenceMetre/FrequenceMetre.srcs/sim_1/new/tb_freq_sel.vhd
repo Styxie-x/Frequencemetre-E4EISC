@@ -5,39 +5,40 @@ entity freq_sel_tb is
 end freq_sel_tb;
 
 architecture bench of freq_sel_tb is
-
-  component freq_sel
-    port(
-      my_freq : in integer;
-      N : out integer
-    );
-  end component;
-
-  signal my_freq : integer := 0;
-  signal N : integer;
-
+  signal divider_code : integer := 0;
+  signal half_period_cycles : integer;
 begin
-
-  uut : freq_sel port map(my_freq => my_freq, N => N);
+  uut : entity work.freq_sel
+    port map(
+      divider_code => divider_code,
+      half_period_cycles => half_period_cycles
+    );
 
   stimulus : process
   begin
-    my_freq <= 1000000;
-    wait for 10 ns;
-    assert N = 100
-      report "Incorrect divider for 1 MHz" severity error;
+    wait for 1 ns;
+    assert half_period_cycles = 1
+      report "SW=0 must select a one-cycle half-period" severity error;
 
-    my_freq <= 5000;
-    wait for 10 ns;
-    assert N = 20000
-      report "Incorrect divider for 5 kHz" severity error;
+    divider_code <= 1;
+    wait for 1 ns;
+    assert half_period_cycles = 2
+      report "SW=1 must select a two-cycle half-period" severity error;
 
-    my_freq <= 0;
-    wait for 10 ns;
-    assert N = 1
-      report "Divider must not divide by zero" severity error;
+    divider_code <= 32767;
+    wait for 1 ns;
+    assert half_period_cycles = 32768
+      report "SW=32767 must select a 32768-cycle half-period" severity error;
 
+    divider_code <= 65535;
+    wait for 1 ns;
+    assert half_period_cycles = 65536
+      report "SW=65535 must select a 65536-cycle half-period" severity error;
+
+    divider_code <= -1;
+    wait for 1 ns;
+    assert half_period_cycles = 1
+      report "Invalid divider codes must use the safe minimum" severity error;
     wait;
   end process;
-
 end bench;

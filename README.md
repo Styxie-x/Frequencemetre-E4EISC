@@ -5,57 +5,34 @@ Conception et implémentation en **VHDL** d'un fréquencemètre numérique multi
 ---
 
 ## Objectif du projet
-Mesurer en temps réel la fréquence d'un signal d'entrée (`freqin`) et afficher le résultat sur les **8 afficheurs 7 segments** de la carte Nexys A7-100T :
-1. **Comptage BCD synchrone** sur 8 décades (`00000000` à `99999999`) pendant une fenêtre de mesure calibrée.
-2. **Mémorisation (`data_latch`)** des chiffres en fin de fenêtre pour garantir un affichage stable sans scintillement.
-3. **Multiplexage temporel (`display_mux` + `bcd_to_7seg`)** pour piloter les 8 anodes et les 7 cathodes de la carte.
+Générer une fréquence de test à partir des interrupteurs de la carte Nexys A7-100T, la mesurer en temps réel et afficher le résultat sur les **8 afficheurs 7 segments** :
+1. **Comptage BCD synchrone** sur 8 décades (`00000000` à `99999999`) pendant une fenêtre de mesure d'une seconde.
+2. **Mémorisation synchrone** des chiffres à la fin de la fenêtre.
+3. **Multiplexage temporel** des 8 anodes et des 7 segments.
 
 ---
 
 ## État d'avancement & Répartition
 
-### Fait et validé (Code + Testbench + Waveform) — *Styxie-x*
-* **`bcd0to9_counter.vhd` & `bcd_counter.vhd`** : Compteur BCD synchrone 8 chiffres en cascade (`unit` $\rightarrow$ `ten_million`), validé de `5 Hz` à `50 MHz` (`bcd_counter_tb`).
-* **`data_latch.vhd`** : Registre de verrouillage des données BCD en fin de fenêtre de mesure (`data_latch_tb`).
-* **`display_mux.vhd`** : Multiplexeur de balayage des 8 afficheurs 7 segments (`display_mux_tb`).
-* **`bcd_to_7seg.vhd`** : Transcodeur BCD (4 bits) vers cathodes 7 segments (logique active à l'état bas).
+### Génération du signal de test
+* **`clk_div.vhd`** : générateur interne carré à partir de l'horloge système `100 MHz`.
+* **`freq_sel.vhd`** : convertit la valeur binaire des switches en demi-période.
+* **Tous les compteurs et registres** sont cadencés par `clk100mhz`. Le front montant du signal généré sert uniquement de validation (`clock enable`), évitant une horloge dérivée pour le comptage BCD.
 
-### Codé, en attente de vérification — *ethangirard-hue*
-* **`clk_div.vhd`** : Diviseur de l'horloge système `100 MHz` (génération des horloges de référence / balayage).
-* **`freq_sel.vhd`** : Sélecteur de calibre / fenêtre de mesure.
+### Sélection de la source et de la fréquence
 
----
-
-## Feuille de route (Dans l'ordre d'exécution)
-
-1. **Vérification des modules d'horloge et de sélection (*ethangirard-hue*)**
-   * [ ] Relire et vérifier la syntaxe/logique de `clk_div.vhd` et `freq_sel.vhd`.
-   * [ ] Créer les bancs de test (`clk_div_tb.vhd` et `freq_sel_tb.vhd`).
-   * [ ] Lancer les simulations sous Vivado et valider les chronogrammes (**Waveforms**).
-2. **Logique de fenêtre de mesure (`meas_window.vhd`)**
-   * [ ] Finaliser le séquencement des signaux `meas_window` (`gate`), `latch` et `reset` (`clear`).
-	meas_window est de 1s, il faut faire un front montant et etat haut pendant 1 sec sur meas_window. il faut aussi generer un horloge de 1Hz.
-   * [ ] Simuler et valider le chronogramme de cycle complet (comptage $\rightarrow$ capture $\rightarrow$ remise à zéro).
-3. **Assemblage global (`top_frequency_meter.vhd`)**
-   * [ ] Interconnecter l'ensemble des blocs (`clk_div`, `freq_sel`, `meas_window`, `bcd_counter`, `data_latch`, `display_mux`, `bcd_to_7seg`).
-   * [ ] Écrire un testbench global (`top_frequency_meter_tb.vhd`) et valider la chaîne complète en simulation.
-4. **Implémentation matérielle sur Nexys A7-100T**
-   * [ ] Configurer le fichier de contraintes `.xdc` (horloge `100 MHz`, broche d'entrée `freqin`, interrupteurs `SW`, anodes `AN[7:0]` et cathodes `CA..CG`).
-   * [ ] Lancer la **Synthèse**, l'**Implémentation** et la génération du **Bitstream**, puis tester sur la carte physique.
+Les 16 switches forment un entier binaire non signé : **SW0 est le LSB** et **SW15 le MSB**. Le code `D = unsigned(SW)` règle le demi-période à `N = D + 1` cycles d'horloge ; le signal carré généré vaut donc `50 MHz / N`. La plage interne est d'environ **762,94 Hz à 50 MHz**, avec 65 536 réglages discrets. Elle ne permet pas de générer 1 Hz ni chaque fréquence entière jusqu'à 99 999 999 Hz ; atteindre ces fréquences nécessite une source externe ou une autre architecture. Les switches sont synchronisés sur l'horloge système avant usage.
 
 ---
 
 ## Architecture matérielle (Blocs VHDL)
 
 ```text
-freqin ───────► ┌───────────────┐     ┌────────────┐     ┌─────────────┐     ┌─────────────┐
-                │  bcd_counter  ├────►│ data_latch ├────►│ display_mux ├────►│ bcd_to_7seg ├──► CA..CG
-meas_window ──► │  (8 digits)   │     └──────▲─────┘     └──────┬──────┘     └─────────────┘
-reset ────────► └───────────────┘            │                  └────────────────────────────► AN[7:0]
-                                             │
-clk_100MHz ───► ┌─────────┐   ┌──────────┐   │
-                │ clk_div ├──►│ freq_sel ├───┴──► meas_window (gate / latch / reset)
-                └─────────┘   └──────────┘
+SW[15:0] ─► synchroniseur ─► freq_sel ─► clk_div ─► tick
+                                                     │
+clk100mhz ─► meas_window ─► gate ────────────────────┴─► bcd_counter
+                       └─► capture/clear ─► data_latch ─► display
+BTNC/reset ─────────────────────────────────────────────
 ```
 
 ---
@@ -65,7 +42,8 @@ clk_100MHz ───► ┌─────────┐   ┌─────�
 * **Carte cible** : Digilent Nexys A7-100T (`xc7a100tcsg324-1`)
 * **Horloge système** : `100 MHz`
 * **Outil de synthèse & simulation** : Xilinx Vivado
-* **Affichage** : 8 afficheurs 7 segments multiplexés (capacité jusqu'à `99 999 999 Hz`)
+* **Génération interne** : signal carré de `50 MHz / (unsigned(SW) + 1)`
+* **Affichage** : 8 afficheurs 7 segments multiplexés (comptage jusqu'à `99 999 999`)
 
 ---
 
@@ -83,11 +61,18 @@ Frequencemetre-E4ESIC-
     │   │   ├── riviera
     │   │   ├── vcs
     │   │   └── xcelium
+    │   ├── ip
+    │   │   └── 2026.1
     │   ├── sim
     │   ├── telemetry
     │   └── wt
     ├── FrequenceMetre.hw
+    │   └── hw_1
+    │       └── wave
     ├── FrequenceMetre.ip_user_files
+    ├── FrequenceMetre.runs
+    │   ├── impl_1
+    │   └── synth_1
     ├── FrequenceMetre.sim
     │   └── sim_1
     │       └── behav
@@ -98,10 +83,13 @@ Frequencemetre-E4ESIC-
     │                   ├── data_latch_tb_behav
     │                   ├── display_mux_tb_behav
     │                   ├── freq_sel_tb_behav
+    │                   ├── latch_main_tb_behav
     │                   ├── meas_window_tb_behav
     │                   ├── top_frequency_meter_tb_behav
     │                   └── xil_defaultlib
     └── FrequenceMetre.srcs
+        ├── constrs_1
+        │   └── new
         ├── sim_1
         │   └── new
         └── sources_1
@@ -110,6 +98,6 @@ Frequencemetre-E4ESIC-
             │       └── ui
             └── new
 
-36 directories
+46 directories
 ```
 <!-- Tree End -->

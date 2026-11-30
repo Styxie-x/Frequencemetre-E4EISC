@@ -13,19 +13,19 @@ use IEEE.STD_LOGIC_1164.ALL;
 
 entity freq_sel is
   Port (
-    my_freq : in integer;
-    N : out integer
+    divider_code : in integer;
+    half_period_cycles : out integer
   );
 end freq_sel;
 
 architecture Behavioral of freq_sel is
 begin
-    process(my_freq)
+    process(divider_code)
     begin
-        if my_freq > 0 then
-            N <= 100000000 / my_freq;
+        if divider_code >= 0 and divider_code <= 65535 then
+            half_period_cycles <= divider_code + 1;
         else
-            N <= 1;
+            half_period_cycles <= 1;
         end if;
     end process;
 end Behavioral;

@@ -16,18 +16,18 @@ architecture Behavioral of bcd0to9_counter is
     signal counter : integer range 0 to 9 := 0;
 begin
 
-    process(clk, reset)
+    process(clk)
     begin
-        if reset = '1' then
-            counter <= 0;
-        elsif rising_edge(clk) and enable = '1' then
-            
+        if rising_edge(clk) then
+            if reset = '1' then
+                counter <= 0;
+            elsif enable = '1' then
                 if counter < 9 then
                     counter <= counter + 1;
                 else
                     counter <= 0;
                 end if;
-            
+            end if;
         end if;
     end process;
 
@@ -38,4 +38,3 @@ begin
     carry <= '1' when (counter = 9 and enable = '1') else '0';
 
 end Behavioral;
-

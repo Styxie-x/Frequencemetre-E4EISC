@@ -49,9 +49,12 @@ begin
     assert gate = '0'
       report "Measurement gate did not close at window end" severity error;
     assert clear = '1'
-      report "Clear signal was not generated at window end" severity error;
+      report "Clear must be asserted during the capture phase" severity error;
 
-    wait for 30 ns;
+    wait until rising_edge(clock_100mhz);
+    wait for 1 ns;
+    assert latch = '0' and clear = '0' and gate = '1'
+      report "Measurement gate did not restart after capture and clear" severity error;
     wait;
   end process;
 

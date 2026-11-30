@@ -1,125 +1,65 @@
 library IEEE;
-use IEEE.Std_logic_1164.all;
-use IEEE.Numeric_Std.all;
+use IEEE.STD_LOGIC_1164.ALL;
 
 entity bcd_counter_tb is
-end;
+end bcd_counter_tb;
 
 architecture bench of bcd_counter_tb is
-
-  component bcd_counter
-      port(
-          freqin : in std_logic;
-          bcd_unit, bcd_ten, bcd_hundred, bcd_thousand, bcd_ten_thousand, bcd_hundred_thousand, bcd_million, bcd_ten_million : out std_logic_vector(3 downto 0);
-          meas_window : in std_logic;
-          reset : in std_logic
-      );
-  end component;
-
-  signal freqin: std_logic := '0';
-  signal bcd_unit, bcd_ten, bcd_hundred, bcd_thousand, bcd_ten_thousand, bcd_hundred_thousand, bcd_million, bcd_ten_million: std_logic_vector(3 downto 0);
-  signal meas_window: std_logic := '0';
-  signal reset: std_logic := '0';
-
-  -- Demi-période courante de freqin
-  signal half_period : time := 100 ms;
-
+  signal clock : std_logic := '0';
+  signal tick : std_logic := '1';
+  signal meas_window : std_logic := '0';
+  signal reset : std_logic := '1';
+  signal bcd_unit, bcd_ten, bcd_hundred, bcd_thousand : std_logic_vector(3 downto 0);
+  signal bcd_ten_thousand, bcd_hundred_thousand : std_logic_vector(3 downto 0);
+  signal bcd_million, bcd_ten_million : std_logic_vector(3 downto 0);
 begin
+  uut : entity work.bcd_counter
+    port map(
+      clock => clock,
+      tick => tick,
+      bcd_unit => bcd_unit,
+      bcd_ten => bcd_ten,
+      bcd_hundred => bcd_hundred,
+      bcd_thousand => bcd_thousand,
+      bcd_ten_thousand => bcd_ten_thousand,
+      bcd_hundred_thousand => bcd_hundred_thousand,
+      bcd_million => bcd_million,
+      bcd_ten_million => bcd_ten_million,
+      meas_window => meas_window,
+      reset => reset
+    );
 
-  uut: bcd_counter port map ( freqin               => freqin,
-                              bcd_unit             => bcd_unit,
-                              bcd_ten              => bcd_ten,
-                              bcd_hundred          => bcd_hundred,
-                              bcd_thousand         => bcd_thousand,
-                              bcd_ten_thousand     => bcd_ten_thousand,
-                              bcd_hundred_thousand => bcd_hundred_thousand,
-                              bcd_million          => bcd_million,
-                              bcd_ten_million      => bcd_ten_million,
-                              meas_window          => meas_window,
-                              reset                => reset );
+  clock <= not clock after 5 ns;
 
-  -- Générateur d'horloge freqin réactif au changement de half_period
-  freq_gen: process
+  stimulus : process
   begin
-    freqin <= '0';
-    wait on half_period for half_period;
-    freqin <= '1';
-    wait on half_period for half_period;
-  end process;
-
-  -- Stimulus sur les 8 calibres de fréquence
-  stimulus: process
-  begin
-    -- Initialisation
-    reset <= '1';
-    meas_window <= '0';
-    wait for 10 ns;
+    wait for 12 ns;
     reset <= '0';
-
-    -- 1re sec : 5 Hz -> 00000005
-    half_period <= 100 ms;
     meas_window <= '1';
-    wait for 1 sec;
-    meas_window <= '0';
-    wait for 10 ns;
-    reset <= '1'; wait for 10 ns; reset <= '0';
 
-    -- 2e sec : 50 Hz -> 00000050
-    half_period <= 10 ms;
+    for i in 1 to 10 loop
+      wait until rising_edge(clock);
+    end loop;
+    wait for 1 ns;
+    assert bcd_unit = "0000" and bcd_ten = "0001"
+      report "Ten enabled rising edges must count exactly 10" severity error;
+
+    meas_window <= '0';
+    for i in 1 to 4 loop
+      wait until rising_edge(clock);
+    end loop;
+    wait for 1 ns;
+    assert bcd_unit = "0000" and bcd_ten = "0001"
+      report "BCD counter changed while the measurement gate was closed" severity error;
+
     meas_window <= '1';
-    wait for 1 sec;
-    meas_window <= '0';
-    wait for 10 ns;
-    reset <= '1'; wait for 10 ns; reset <= '0';
-
-    -- 3e sec : 500 Hz -> 00000500
-    half_period <= 1 ms;
-    meas_window <= '1';
-    wait for 1 sec;
-    meas_window <= '0';
-    wait for 10 ns;
-    reset <= '1'; wait for 10 ns; reset <= '0';
-
-    -- 4e sec : 5 000 Hz -> 00005000
-    half_period <= 100 us;
-    meas_window <= '1';
-    wait for 1 sec;
-    meas_window <= '0';
-    wait for 10 ns;
-    reset <= '1'; wait for 10 ns; reset <= '0';
-
-    -- 5e sec : 50 kHz -> 00050000
-    half_period <= 10 us;
-    meas_window <= '1';
-    wait for 1 sec;
-    meas_window <= '0';
-    wait for 10 ns;
-    reset <= '1'; wait for 10 ns; reset <= '0';
-
-    -- 6e sec : 500 kHz -> 00500000
-    half_period <= 1 us;
-    meas_window <= '1';
-    wait for 1 sec;
-    meas_window <= '0';
-    wait for 10 ns;
-    reset <= '1'; wait for 10 ns; reset <= '0';
-
-    -- 7e sec : 5 MHz -> 05000000
-    half_period <= 100 ns;
-    meas_window <= '1';
-    wait for 1 sec;
-    meas_window <= '0';
-    wait for 10 ns;
-    reset <= '1'; wait for 10 ns; reset <= '0';
-
-    -- 8e sec : 50 MHz -> 50000000
-    half_period <= 10 ns;
-    meas_window <= '1';
-    wait for 1 sec;
-    meas_window <= '0';
-    wait for 10 ns;
-
+    for i in 1 to 990 loop
+      wait until rising_edge(clock);
+    end loop;
+    wait for 1 ns;
+    assert bcd_unit = "0000" and bcd_ten = "0000"
+      and bcd_hundred = "0000" and bcd_thousand = "0001"
+      report "One thousand enabled rising edges must count exactly 1000" severity error;
     wait;
   end process;
-
-end;
+end bench;
